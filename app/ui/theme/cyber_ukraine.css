@@ -1,0 +1,13 @@
+body {
+    background: linear-gradient(135deg, #0b0e17 0%, #1a1f2e 100%) !important;
+    color: #193f6c !important;
+}
+.css-1d391kg { background: transparent !important; }
+.stApp { background: transparent !important; }
+h1, h2, h3 { color: #00d4ff !important; text-shadow: 0 0 10px #00d4ff40; }
+.ag-theme-alpine-dark {
+    --ag-background-color: #0f1629 !important;
+    --ag-header-background-color: #16213e !important;
+    --ag-odd-row-background-color: #1a2332 !important;
+    --ag-selected-row-background-color: #00d4ff30 !important;
+}
