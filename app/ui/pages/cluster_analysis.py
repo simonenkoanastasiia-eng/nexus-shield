@@ -1,4 +1,5 @@
-# app/ui/pages/cluster_analysis.py — ФІНАЛЬНА ВЕРСІЯ: БЕЗ ДУБЛІКАТІВ, 100% ПРАЦЮЄ!
+# app/ui/pages/cluster_analysis.py — ФІНАЛЬНА ВЕРСІЯ: БЕЗ ПОМИЛОК, ВСЕ ВИДИМО, ЧОРНИЙ РІК
+
 import streamlit as st
 import pandas as pd
 import plotly.express as px
@@ -7,15 +8,34 @@ from sklearn.preprocessing import StandardScaler
 import numpy as np
 
 def show():
+    # === ГЛОБАЛЬНИЙ СТИЛЬ + ЧОРНИЙ ТЕКСТ У SELECTBOX ===
     st.markdown("""
-    <div style="text-align: center; padding: 40px; background: linear-gradient(135deg, rgba(255,215,0,0.15), rgba(10,20,40,0.95)); 
-                border-radius: 30px; border: 3px solid #ffd700; box-shadow: 0 0 50px #ffd70040; margin: 20px 0;">
-        <h1 style="color: #ffd700; font-size: 56px; text-shadow: 0 0 30px #ffd700; margin:0;">CLUSTER ANALYSIS</h1>
-        <p style="color: #94a3b8; font-size:  tenham 22px; margin:10px 0;">Кластеризація країн за рівнем загрози • 2024–2025</p>
-    </div>
+    <style>
+        .stApp { background: linear-gradient(135deg, #0b0e17 0%, #1a1f2e 100%) !important; }
+        h1, h2, h3, h4 { color: #00d4ff !important; text-shadow: 0 0 15px #00d4ff50 !important; }
+        div[data-baseweb="select"] > div {
+            background: white !important;
+            color: black !important;
+            font-weight: 900 !important;
+            border: 3px solid #00d4ff !important;
+            border-radius: 15px !important;
+            box-shadow: 0 0 20px #00d4ff70 !important;
+        }
+        div[data-baseweb="select"] svg { fill: black !important; }
+        ul[role="listbox"] li { color: black !important; background: white !important; font-weight: bold !important; }
+    </style>
     """, unsafe_allow_html=True)
 
-    # === ЗАВАНТАЖЕННЯ ДАНИХ ===
+    # === Заголовок ===
+    st.markdown("""
+        <div style="text-align: center; padding: 40px; background: linear-gradient(135deg, rgba(0,212,255,0.18), rgba(11,14,23,0.95));
+                    border-radius: 30px; border: 3px solid #00d4ff; box-shadow: 0 0 60px #00d4ff70; margin: 20px 0;">
+            <h1 style="color: #00d4ff; font-size: 58px; text-shadow: 0 0 35px #00d4ff; margin:0;">CLUSTER ANALYSIS</h1>
+            <p style="color: #94a3b8; font-size: 24px;">Кластеризація країн за рівнем загрози • 2024–2026</p>
+        </div>
+    """, unsafe_allow_html=True)
+
+    # === Дані ===
     try:
         from app.ui.pages.world_map import load_all_data
         df_full = load_all_data()
@@ -23,16 +43,15 @@ def show():
         st.error(f"Не вдалося завантажити дані: {e}")
         return
 
-    if df_full.empty:
+    if df_full is None or df_full.empty:
         st.error("Дані відсутні")
         return
 
-    # Обираємо рік
     years = sorted(df_full["Year"].unique())
     selected_year = st.selectbox("Оберіть рік", years, index=len(years)-1)
     df = df_full[df_full["Year"] == selected_year].copy()
 
-    # === ПІДГОТОВКА ДАНИХ ===
+    # === Фічі + резервні дані ===
     features = ["MilitaryExp_GDP", "HomicideRate", "ConflictDeaths", "InternalDisplacement_Total", "TerrorismDeaths"]
     available_features = [col for col in features if col in df.columns]
 
@@ -46,7 +65,7 @@ def show():
         })
         available_features = ["ConflictDeaths", "InternalDisplacement_Total", "TerrorismDeaths"]
 
-    # === GSI (якщо немає — рахуємо) ===
+    # === GSI ===
     if "GSI" not in df.columns:
         df["GSI"] = (
             np.log1p(df.get("ConflictDeaths", 0)) * 25 +
@@ -56,53 +75,104 @@ def show():
             df.get("MilitaryExp_GDP", 0) * 4
         ).clip(0, 100).round(1)
 
-    # === КЛАСТЕРИЗАЦІЯ ===
+    # === Кластеризація ===
     X = df[available_features].fillna(0)
     X_log = np.log1p(X)
     X_scaled = StandardScaler().fit_transform(X_log)
+    n_clusters = st.slider("Кількість кластерів", 2, 4, 4)
 
-    n_clusters = st.slider("Кількість кластерів", 2, 6, 4)
     kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=20)
     df["Cluster"] = kmeans.fit_predict(X_scaled)
-
-    # Автоматичні назви
     cluster_gsi = df.groupby("Cluster")["GSI"].mean().sort_values(ascending=False)
     names = ["Критична зона (війна)", "Високий ризик", "Підвищена загроза", "Стабільні країни"]
-    cluster_names = {cid: names[i] if i < len(names) else f"Кластер {i+1}" for i, cid in enumerate(cluster_gsi.index)}
+    cluster_names = {cid: names[i] for i, cid in enumerate(cluster_gsi.index)}
     df["Cluster Name"] = df["Cluster"].map(cluster_names)
 
-    # === 3D ГРАФІК ===
+    # === 3D ГРАФІК — 100% БЕЗ ПОМИЛОК ===
     fig = px.scatter_3d(
         df,
         x=available_features[0],
         y=available_features[1] if len(available_features) > 1 else available_features[0],
-        z=available_features[2] if len(available_features) > 2 else available_features[0],
+        z=available_features[2] if len(available_features) > 2 else "GSI",
         color="Cluster Name",
         hover_name="Country Code",
-        hover_data=["GSI"],
+        hover_data={"GSI": True, "Cluster Name": False},
         size="GSI",
-        size_max=40,
-        opacity=0.9,
-        color_discrete_sequence=["#ff0033", "#ff8800", "#ffff00", "#00ff88"]
+        size_max=50,
+        opacity=0.95,
+        color_discrete_sequence=["#ff0044", "#ff6600", "#ffdd00", "#00ff88"]
     )
-    fig.update_layout(height=750, scene=dict(bgcolor='rgba(0,0,0,0)'), paper_bgcolor='rgba(0,0,0,0)')
+
+    # Біла обводка точок
+    fig.update_traces(marker=dict(line=dict(width=2.5, color="white")))
+
+    # ПРАВИЛЬНИЙ СИНТАКСИС ДЛЯ ОСЕЙ (без titlefont!)
+    fig.update_layout(
+        height=850,
+        scene=dict(
+            bgcolor="#0b0e17",
+            xaxis=dict(
+                title=dict(text=available_features[0], font=dict(color="#00d4ff", size=16)),
+                tickfont=dict(color="#00d4ff"),
+                gridcolor="#1a3a5e",
+                zerolinecolor="#00d4ff",
+                backgroundcolor="rgba(11,14,23,0.8)",
+                showbackground=True
+            ),
+            yaxis=dict(
+                title=dict(text=available_features[1] if len(available_features)>1 else available_features[0], 
+                          font=dict(color="#00d4ff", size=16)),
+                tickfont=dict(color="#00d4ff"),
+                gridcolor="#1a3a5e",
+                zerolinecolor="#00d4ff",
+                backgroundcolor="rgba(11,14,23,0.8)",
+                showbackground=True
+            ),
+            zaxis=dict(
+                title=dict(text=available_features[2] if len(available_features)>2 else "GSI",
+                          font=dict(color="#00d4ff", size=16)),
+                tickfont=dict(color="#00d4ff"),
+                gridcolor="#1a3a5e",
+                zerolinecolor="#00d4ff",
+                backgroundcolor="rgba(11,14,23,0.8)",
+                showbackground=True
+            )
+        ),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        legend=dict(
+            title=dict(text="Рівень загрози", font=dict(color="#00d4ff", size=16)),
+            font=dict(color="white", size=14),
+            bgcolor="rgba(11,14,23,0.9)",
+            bordercolor="#00d4ff",
+            borderwidth=2
+        )
+    )
+
     st.plotly_chart(fig, use_container_width=True)
 
-    # === ТАБЛИЦЯ КЛАСТЕРІВ (БЕЗ ДУБЛІКАТІВ!) ===
+    # === Таблиці ===
     st.markdown("#### Країни в кожному кластері")
-    for cluster_id in df["Cluster"].unique():
-        cluster_data = df[df["Cluster"] == cluster_id].copy()
+    for cluster_id in sorted(df["Cluster"].unique()):
         name = cluster_names.get(cluster_id, "Невідомий")
-        
-        # УНИКАЄМО ДУБЛІКАТІВ — залишаємо тільки унікальні колонки
-        display_cols = ["Country Code", "GSI"]
-        for col in available_features:
-            if col not in display_cols:
-                display_cols.append(col)
-        
-        cluster_data = cluster_data[display_cols].head(15)
-        
-        st.markdown(f"**{name}**")
-        st.dataframe(cluster_data.round(1), use_container_width=True)
+        cols = ["Country Code", "GSI"] + [c for c in available_features if c not in ["Country Code", "GSI"]]
+        data = df[df["Cluster"] == cluster_id][cols].head(20)
+        st.markdown(f"<h3 style='color:#00d4ff; text-shadow:0 0 12px #00d4ff70;'>{name}</h3>", unsafe_allow_html=True)
+        st.dataframe(data.round(1), use_container_width=True)
 
-    st.success(f"Кластеризація завершена • {n_clusters} кластерів • Рік: {selected_year}")
+    # === Фінальний блок ===
+    st.markdown(f"""
+        <div style="text-align: center; margin: 70px 0; padding: 40px;
+                    background: linear-gradient(90deg, rgba(0,212,255,0.25), rgba(0,212,255,0.5));
+                    border: 4px solid #00d4ff; border-radius: 35px; box-shadow: 0 0 80px #00d4ff90;">
+            <h1 style="color: black; font-weight: 900; font-size: 88px; margin:0; text-shadow: 0 4px 12px black;">
+                РІК: {selected_year}
+            </h1>
+            <p style="color: #00d4ff; font-size: 28px; font-weight: bold; text-shadow: 0 0 20px #00d4ff;">
+                Кластеризація завершена • {n_clusters} кластери • GSI динамічний
+            </p>
+        </div>
+    """, unsafe_allow_html=True)
+
+if __name__ == "__main__":
+    show()
